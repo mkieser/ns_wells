@@ -24,10 +24,13 @@ decisions made along the way.
 The map's data files are committed, so the app runs straight after cloning:
 
 ```bash
-# 1. Serve the folder with a server that supports HTTP Range requests
+# 1. Go to the repo folder (http-server serves the folder it's started in)
+cd ns_wells
+
+# 2. Serve the folder with a server that supports HTTP Range requests
 npx http-server          # needs Node 18+; with nvm: `nvm use 23` first
 
-# 2. Open the printed URL, e.g. http://127.0.0.1:8080
+# 3. Open the printed URL, e.g. http://127.0.0.1:8080
 ```
 
 To rebuild the data from the province's database, for example after it's updated, run

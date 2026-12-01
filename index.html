@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
   <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@4/dist/pmtiles.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1/dist/maplibre-gl-geocoder.css">
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1/dist/maplibre-gl-geocoder.js"></script>
   <style>
     html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
     #map { position: absolute; inset: 0; }
@@ -120,6 +122,14 @@
     center: [-63.0, 45.1],   // Nova Scotia
     zoom: 6.3
   });
+  // Address search (Nominatim). Added before the zoom buttons so it sits above them.
+  // Nominatim's usage policy forbids search-as-you-type, so this only queries on
+  // Enter (the plugin's default, showResultsWhileTyping: false).
+  map.addControl(new MaplibreGeocoder(nominatimGeocoder(), {
+    maplibregl,
+    placeholder: 'Search address or place',
+    flyTo: { maxZoom: 16 }   // cap fitBounds on tiny bboxes (single addresses)
+  }), 'top-right');
   map.addControl(new maplibregl.NavigationControl(), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }));
 
@@ -179,6 +189,43 @@
       }
     });
   });
+
+  // ---- Address search -------------------------------------------------
+  // Adapts Nominatim's GeoJSON output to the Carmen-style features the plugin expects.
+  // Results are limited to a box around Nova Scotia, where all the wells are.
+  function nominatimGeocoder() {
+    const NS_VIEWBOX = '-66.5,47.1,-59.6,43.3'; // left,top,right,bottom
+    return {
+      forwardGeocode: async (config) => {
+        const params = new URLSearchParams({
+          q: config.query, format: 'geojson', addressdetails: 1,
+          countrycodes: 'ca', viewbox: NS_VIEWBOX, bounded: 1,
+          limit: config.limit ?? 5
+        });
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
+          if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+          const geojson = await res.json();
+          return {
+            type: 'FeatureCollection',
+            features: geojson.features.map(f => ({
+              type: 'Feature',
+              geometry: f.geometry,
+              center: f.geometry.coordinates,
+              bbox: f.bbox,
+              place_name: f.properties.display_name,
+              text: f.properties.display_name,
+              place_type: ['place'],
+              properties: f.properties
+            }))
+          };
+        } catch (err) {
+          console.error(err);
+          return { type: 'FeatureCollection', features: [] };
+        }
+      }
+    };
+  }
 
   // ---- Year filter ------------------------------------------------------
   // The slider's range comes from the tile metadata (tippecanoe's tilestats),
